@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gary Gadget Simulator</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#0e0f12; --panel:#17191e; --line:#2a2d35; --fg:#e8e9ec; --dim:#9a9ea8; --acc:#6fd3a8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header span { color:var(--dim); font-size:13px; }
+  main { display:flex; gap:24px; padding:20px; flex-wrap:wrap; align-items:flex-start; }
+  #stage { flex:0 0 auto; padding-right:44px; display:flex; flex-direction:column; align-items:center; gap:14px; }
+  #device { position:relative; padding:22px; background:linear-gradient(145deg,#c9ccd2,#7d8189 55%,#b4b7bd); box-shadow:0 12px 40px #000a, inset 0 0 0 2px #fff3; }
+  #device.round { border-radius:50%; }
+  #glass { overflow:hidden; background:#000; line-height:0; box-shadow:0 0 0 6px #0b0b0d; }
+  #device.round #glass { border-radius:50%; }
+  canvas { display:block; touch-action:none; outline:none; }
+  .key { position:absolute; right:-13px; width:16px; height:54px; border-radius:5px; border:0; background:linear-gradient(90deg,#8b8f97,#d5d7dc); cursor:pointer; padding:0; }
+  .key:active { transform:translateX(-3px); filter:brightness(.8); }
+  #keyTop { top:24%; } #keyBot { bottom:24%; }
+  .key i { position:absolute; left:20px; top:18px; font:normal 11px system-ui; color:var(--dim); white-space:nowrap; }
+  #hint { color:var(--dim); font-size:13px; max-width:480px; text-align:center; }
+  #controls { flex:1 1 380px; min-width:320px; max-width:720px; display:grid; gap:14px; }
+  fieldset { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:10px 12px 12px; margin:0; }
+  legend { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.06em; padding:0 6px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; }
+  .row label { color:var(--dim); font-size:13px; min-width:74px; }
+  button.b, select, input[type=text] { background:#22252c; color:var(--fg); border:1px solid var(--line); border-radius:7px; padding:6px 10px; font:inherit; font-size:14px; }
+  button.b { cursor:pointer; } button.b:hover { border-color:var(--acc); } button.b:active { background:var(--acc); color:#000; }
+  button.b.big { background:var(--acc); color:#04140d; border-color:var(--acc); font-weight:600; padding:9px 14px; user-select:none; -webkit-user-select:none; touch-action:none; }
+  input[type=text] { flex:1 1 160px; min-width:0; }
+  input[type=range] { flex:1 1 120px; accent-color:var(--acc); }
+  #log { font:12px/1.35 ui-monospace,Menlo,monospace; color:var(--dim); max-height:120px; overflow:auto; white-space:pre-wrap; margin:6px 0 0; }
+  #loading { color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gary Gadget Simulator</h1>
+  <span>The real device interface code, compiled for the browser.</span>
+</header>
+<main>
+  <section id="stage">
+    <div id="device" class="round">
+      <div id="glass"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+      <button class="key" id="keyTop" title="Top key: hold to talk"><i>talk</i></button>
+      <button class="key" id="keyBot" title="Bottom key"><i>aux</i></button>
+    </div>
+    <div id="hint"><span id="loading">Loading…</span> The screen takes your mouse or finger as touch. Long replies turn page by page as he speaks, then open in the reply history, where you can scroll (drag) through the whole thing. Swipe right twice to get back to it any time, left for Settings. Tap Gary to pet him. "Pick him up" shows the briefing; tap it away. Hold the top key to talk (a second or longer); the bottom key brings you back to his face from anywhere, and sleeps the screen when you are already there. The time sits above him, with room for his hat or umbrella. Pressing a key lights the rim beside it.</div>
+  </section>
+
+  <section id="controls">
+    <fieldset><legend>Talk to it</legend>
+      <div class="row">
+        <button class="b big" id="ptt">Hold to talk</button>
+        <button class="b" id="demo">Play a scripted exchange</button>
+        <label style="min-width:0"><input type="checkbox" id="sound" checked> Gary's voice</label>
+      </div>
+      <div class="row" id="mode" style="color:var(--acc);font-size:13px">Checking for a line to Gary…</div>
+      <div class="row liveonly" style="display:none"><label>Ask Gary</label><input type="text" id="askbox" placeholder="Type a question for the real Gary"><button class="b big" id="asksend">Ask</button></div>
+      <div class="row liveonly" id="heard" style="display:none;color:var(--dim);font-size:13px"></div>
+      <div class="row"><label>Your own line</label><input type="text" id="reply" placeholder="Type a reply for him to say"><button class="b" id="say">Speak it</button></div>
+      <div class="row" style="color:var(--dim);font-size:13px">"Play a scripted exchange" and "Speak it" never reach Gary. Every reply lands in the history screen.</div>
+    </fieldset>
+
+    <fieldset><legend>Gary's screens</legend>
+      <div class="row">
+        <button class="b" data-cmd="gary=home">Home</button>
+        <button class="b big" id="pickup">Pick him up</button>
+        <button class="b careonly" data-cmd="gary=care">Care game</button>
+        <button class="b" id="history">Reply history</button>
+        <label style="min-width:0"><input type="checkbox" id="careon"> Care game on</label>
+      </div>
+      <div class="row careonly"><label>Care game</label>
+        <button class="b" data-cmd="care.set=12,15,8,60">Neglect him</button>
+        <button class="b" data-cmd="care.set=80,85,90,14">Wear him out</button>
+        <button class="b" data-cmd="care.set=95,95,95,95">Restore</button>
+        <label style="min-width:0">Speed</label><select id="carespeed"><option value="1">normal</option><option value="20">20x</option><option value="0">paused</option></select>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>Face state</legend>
+      <div class="row">
+        <button class="b" data-cmd="face=boot">Boot</button><button class="b" data-cmd="face=idle">Idle</button>
+        <button class="b" data-cmd="face=listening">Listening</button><button class="b" data-cmd="face=thinking">Thinking</button>
+        <button class="b" data-cmd="face=speaking">Speaking</button><button class="b" data-cmd="face=error">Error</button>
+        <button class="b" data-cmd="face=off">Off</button>
+      </div>
+      <div class="row"><label>Voice level</label><input type="range" min="0" max="1" step="0.05" value="0" data-key="level"></div>
+      <div class="row"><label>Progress</label><input type="range" min="0" max="1" step="0.05" value="0" data-key="progress"></div>
+      <div class="row"><label>Caption</label><input type="text" id="caption" placeholder="Text under the face"><button class="b" id="setcap">Show</button><button class="b" data-cmd="caption=">Clear</button></div>
+      <div class="row"><label>Question</label><input type="text" id="question" value="Book the 7 PM table at Moxy?"></div>
+      <div class="row"><label>Choices</label><input type="text" id="options" value="Yes, book it|Not now|Ask me later"><button class="b" id="setopt">Ask on device</button></div>
+    </fieldset>
+
+    <fieldset><legend>Timebox</legend>
+      <div class="row"><label>Start</label>
+        <button class="b" data-cmd="timebox=1500~the invoice">25 min on the invoice</button>
+        <button class="b" data-cmd="timebox=2700~">45 min (in flow)</button>
+        <button class="b" data-cmd="timebox=0">Stop</button>
+      </div>
+      <div class="row"><label>Jump</label>
+        <button class="b" data-cmd="timebox.left=754">To half</button>
+        <button class="b" data-cmd="timebox.left=5">To 5 s left</button>
+        <button class="b" data-cmd="tap.add=tb-demo~timebox~the invoice~25 min. How did it go?~Done/10 more/Stuck~0~ff9f0a">"Time's up" card</button>
+      </div>
+      <div class="row"><label>Tip</label><span>Tap the orange time under Gary for +5 min / Stop.</span></div>
+    </fieldset>
+
+    <fieldset><legend>Shoulder taps</legend>
+      <div class="row"><label>Send</label>
+        <button class="b" data-cmd="tap.add=ap-demo1~approval~Send the reply to Kate~Draft is ready in Gmail~Approve/Reject/Later~1~ffb340">Needs your OK</button>
+        <button class="b" data-cmd="tap.add=tap-demo2~reminder~Leave for Mass in 15~~Done/Later~0~5aa9ff">Reminder</button>
+        <button class="b" data-cmd="tap.add=task-demo3~done~Episode 5 render~Finished.~Got it/Tell me more~0~4cd97b">Task finished</button>
+        <button class="b" data-cmd="tap.add=task-demo4~failed~Backup to the NAS~Didn't finish: disk full~Got it/Tell me more~0~ff6b5e">Task failed</button>
+      </div>
+      <div class="row"><label>Inbox</label>
+        <button class="b" data-cmd="tap.clear=1">Clear (decided in the app)</button>
+        <button class="b" data-cmd="tap.quiet=1">Quiet hours</button><button class="b" data-cmd="tap.quiet=0">Daytime</button>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>Screens</legend>
+      <div class="row">
+        <button class="b" data-cmd="page=status">Status</button>
+        <button class="b" data-cmd="page=settings">Settings</button>
+        <button class="b" data-cmd="clock=10:42">Clock on</button><button class="b" data-cmd="clock=none">Clock off</button>
+        <button class="b" data-cmd="asleep=true">Sleep</button><button class="b" id="wake">Wake</button>
+      </div>
+      <div class="row"><label>Live call</label>
+        <button class="b" data-cmd="call=asked">Asked</button><button class="b" data-cmd="call=connecting">Connecting</button>
+        <button class="b" data-cmd="call=live">Live</button><button class="b" data-cmd="call=ended">Ended</button><button class="b" data-cmd="call=idle">None</button>
+      </div>
+      <div class="row"><label>Subtitles</label><input type="text" id="subs" value="Here is what I found for you, shown as subtitles while the speaker is muted."><button class="b" id="setsubs">Show</button><button class="b" data-cmd="subs=off">Off</button></div>
+      <div class="row"><label>Picture</label><button class="b" data-cmd="image=3b7dd8">Blue</button><button class="b" data-cmd="image=d8743b">Orange</button><button class="b" data-cmd="image=hide">Hide</button></div>
+    </fieldset>
+
+    <fieldset><legend>Device condition</legend>
+      <div class="row"><label>Battery</label><input type="range" min="0" max="100" step="1" value="72" data-key="battery"><span id="battv">72%</span></div>
+      <div class="row"><label>Power</label>
+        <button class="b" data-cmd="usb=true;;charging=true">Charging</button><button class="b" data-cmd="usb=true;;charging=false">Plugged, full</button><button class="b" data-cmd="usb=false;;charging=false">On battery</button>
+      </div>
+      <div class="row"><label>Wi-Fi</label><select data-key="wifi"><option>connected</option><option>connecting</option><option>no_network</option><option>failed</option><option>not_nearby</option><option>off</option></select>
+        <label>Link</label><select data-key="link"><option>online</option><option>connecting</option><option>offline</option><option>error</option><option>unpaired</option><option>pairing</option><option>confirm</option><option>boot</option></select></div>
+      <div class="row"><label>Speaker</label><button class="b" data-cmd="speaker=true">On</button><button class="b" data-cmd="speaker=false">Muted</button>
+        <label>Brightness</label><input type="range" min="10" max="100" step="5" value="100" data-key="brightness"></div>
+    </fieldset>
+
+    <fieldset><legend>Hardware</legend>
+      <div class="row"><label>Board</label><select id="board">
+        <option value="w175">Waveshare 1.75C round (Hollister's)</option>
+        <option value="stopwatch">M5Stack StopWatch round</option>
+        <option value="watcher">SenseCAP Watcher round</option>
+        <option value="mosaico">ESP-Mosaico rounded square</option>
+        <option value="c6">Waveshare C6 1.8 tall</option>
+      </select><button class="b" onclick="location.reload()">Restart</button></div>
+      <div class="row"><label>Raw line</label><input type="text" id="raw" placeholder="key=value, e.g. page=settings/sound"><button class="b" id="sendraw">Send</button></div>
+      <pre id="log"></pre>
+    </fieldset>
+  </section>
+</main>
+
+<script>
+const BOARDS = { w175:[466,466,'round',1], stopwatch:[466,466,'round',0], watcher:[412,412,'round',0], mosaico:[480,480,70,0], c6:[368,448,48,0] };
+const params = new URLSearchParams(location.search);
+const board = BOARDS[params.get('board')] ? params.get('board') : 'w175';
+const [bw,bh,shape,keys] = BOARDS[board];
+const dev = document.getElementById('device'), glass = document.getElementById('glass'), canvas = document.getElementById('canvas');
+if (shape === 'round') dev.classList.add('round'); else { dev.classList.remove('round'); dev.style.borderRadius = (shape+22)+'px'; glass.style.borderRadius = shape+'px'; }
+glass.style.width = bw+'px'; glass.style.height = bh+'px';
+if (!keys) document.querySelectorAll('.key').forEach(k => k.style.display='none');
+document.getElementById('board').value = board;
+document.getElementById('board').onchange = e => { params.set('board', e.target.value); location.search = params.toString(); };
+
+const stamp = Date.now();
+const logEl = document.getElementById('log');
+function log(t) {
+  if (t.startsWith('@brightness ')) {   /* the panel's brightness (fades): the AMOLED dims, its pixels don't change */
+    const pct = Number(t.slice(12));
+    canvas.style.filter = pct <= 0 ? 'brightness(0)' : pct >= 60 ? '' : `brightness(${(0.3 + 0.7 * pct / 60).toFixed(3)})`;
+    window.simBrightness = pct;
+    return;
+  }
+  logEl.textContent += t + '\n'; logEl.scrollTop = logEl.scrollHeight;
+  /* Events from the device: a hold on the screen, a tapped choice. */
+  if (t.startsWith('@saypages ')) sayPages = parseInt(t.slice(10)) || 1;
+  else if (t === '@aux wake') pickUp();   /* waking shows the briefing, as on the device */
+  else if (t.startsWith('@cue ')) playCue(t.slice(5));   /* Gary's sound set, rendered by the same synth */
+  else if (t === '@talk 1') talkDown();
+  else if (t === '@talk 0') { if (Date.now() - talkAt < 400) { stopWobble(); send('face=idle'); } else talkUp(); }   /* a tap is a pet, not a question */
+  else if (t.startsWith('@option ')) { const label = t.split(' ').slice(2).join(' '); setTimeout(() => { send('options.clear'); speak('Very good, sir. ' + label + '.', LINES.length - 1); }, 700); }
+}
+const cueAudio = {};
+function playCue(name) {
+  if (!document.getElementById('sound').checked) return;   /* the "Gary's voice" box covers his sounds too */
+  const a = cueAudio[name] || (cueAudio[name] = new Audio('cues/' + name + '.wav?' + stamp));
+  a.currentTime = 0; a.volume = 0.8; a.play().catch(() => {});
+}
+let ready = false; const pending = [];
+function send(line) {
+  for (const part of String(line).split(';;')) {
+    if (!ready) { pending.push(part); continue; }
+    Module.ccall('sim_enqueue', null, ['string'], [part]);
+  }
+}
+var Module = {
+  canvas,
+  print: log, printErr: log,
+  preRun: [() => { Module.ENV.MUSE_SIM_BOARD = board; }],
+  onRuntimeInitialized() {
+    ready = true; document.getElementById('loading').textContent = '';
+    send('ble_name=GaryCharm-SIM001;;paired=true;;link=online;;wifi=connected;;ble=connected;;face=idle');
+    pending.splice(0).forEach(send);
+    window.simReady = true;
+  }
+};
+window.simSend = send;
+/* The face clock: the device gets the time from the bridge; here, from this browser. */
+function sendClock() { const d = new Date(); send('clock=' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')); }
+setInterval(sendClock, 15000); sendClock();
+
+document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => send(b.dataset.cmd)));
+document.querySelectorAll('input[data-key]').forEach(i => i.addEventListener('input', () => {
+  send(i.dataset.key + '=' + i.value);
+  if (i.dataset.key === 'battery') document.getElementById('battv').textContent = i.value + '%';
+}));
+document.querySelectorAll('select[data-key]').forEach(s => s.addEventListener('change', () => send(s.dataset.key + '=' + s.value)));
+const val = id => document.getElementById(id).value.replace(/[\r\n]+/g, ' ');
+document.getElementById('setcap').onclick = () => send('caption=' + val('caption'));
+document.getElementById('setopt').onclick = () => send('question=' + val('question') + ';;options=' + document.getElementById('options').value);
+document.getElementById('setsubs').onclick = () => send('speaker=false;;subs=' + val('subs'));
+document.getElementById('sendraw').onclick = () => send(val('raw'));
+document.getElementById('raw').addEventListener('keydown', e => { if (e.key === 'Enter') send(val('raw')); });
+
+/* ---- talking -------------------------------------------------------------
+ * Live (this page came from the bridge, web/bridge.py): a held press records
+ * the microphone, and the words go to Gary: api/transcribe, api/ask, then
+ * api/speak for his voice. The microphone needs a secure (https) address;
+ * without one, type the question. Scripted (any other address): recorded
+ * lines in Gary's voice. Either way the meter and his mouth follow the audio. */
+let LINES = [], nextLine = 0, wobble = null, talkAt = 0, speaking = null;
+let live = false, thread = '', micPromise = null, micStream = null, rec = null, chunks = [], micMeter = null;
+fetch('voice_lines.json').then(r => r.json()).then(j => { LINES = j; });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const soundOn = () => document.getElementById('sound').checked;
+const oneLine = t => String(t).replace(/\s+/g, ' ').replace(/;;/g, '; ').trim();
+function startWobble() { stopWobble(); wobble = setInterval(() => send('level=' + (0.25 + Math.random() * 0.7).toFixed(2)), 90); }
+function stopWobble() { if (wobble) { clearInterval(wobble); wobble = null; send('level=0'); } }
+function setLive(on) {
+  live = on;
+  const mic = on && window.isSecureContext && !!navigator.mediaDevices;
+  document.getElementById('mode').textContent = !on ? 'Scripted replies: this address has no line to Gary.'
+    : mic ? 'Live: hold to talk and Gary answers.' : 'Live: type a question and Gary answers. (The microphone needs the https address.)';
+  document.querySelectorAll('.liveonly').forEach(el => { el.style.display = on ? '' : 'none'; });
+  window.simLive = on;
+}
+fetch('api/health').then(r => r.ok ? r.json() : null).then(j => setLive(!!(j && j.ok))).catch(() => setLive(false));
+
+let actx = null, analyser = null, player = null;
+function ensureAudio() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    player = new Audio(); player.crossOrigin = 'anonymous';
+    analyser = actx.createAnalyser(); analyser.fftSize = 512;
+    actx.createMediaElementSource(player).connect(analyser); analyser.connect(actx.destination);
+  }
+  actx.resume();
+}
+function meter(node) {
+  const buf = new Uint8Array(node.fftSize);
+  return setInterval(() => {
+    node.getByteTimeDomainData(buf);
+    let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128);
+    send('level=' + Math.min(1, Math.sqrt(sum / buf.length) / 28).toFixed(2));
+  }, 60);
+}
+function playUrl(url, onProgress) {
+  return new Promise(resolve => {
+    ensureAudio();
+    const m = meter(analyser);
+    const prog = setInterval(() => { if (onProgress && player.duration > 0) onProgress(player.currentTime / player.duration); }, 150);
+    const done = () => { clearInterval(m); clearInterval(prog); send('level=0'); resolve(); };
+    player.onended = done; player.onerror = done;
+    player.src = url;
+    player.play().catch(done);
+  });
+}
+function browserVoice(text, onProgress) {
+  return new Promise(resolve => {
+    if (!window.speechSynthesis) { resolve(false); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.95; u.pitch = 0.8; u.onend = () => resolve(true); u.onerror = () => resolve(false);
+    if (onProgress) u.onboundary = e => onProgress(e.charIndex / Math.max(1, text.length));
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+/* Say `text`. `src`: a recording's number, an audio URL, or -1 for none.
+ * The captions turn page by page in step with the speech, as on the device.
+ * A reply longer than one page then opens the history screen, where the whole
+ * thing scrolls; the next press brings the face back. */
+let sayPages = 1;
+async function speak(text, src) {
+  const mine = speaking = {};
+  text = oneLine(text);
+  sayPages = 1;
+  send('gary=home;;page=face;;face=speaking;;reply=' + text + ';;say=' + text);
+  const at = f => { if (speaking === mine) send('say.at=' + Math.min(1, f).toFixed(3)); };
+  const url = typeof src === 'string' ? src : src >= 0 ? 'voice/' + String(src).padStart(2, '0') + '.mp3?v=' + stamp : null;
+  if (soundOn() && url) {
+    await playUrl(url, at);
+  } else {
+    startWobble();
+    /* Paced by the clock, or by the browser voice's word boundaries when it talks. */
+    const ms = Math.min(30000, 1200 + text.length * 60), t0 = Date.now();
+    let voiced = false;
+    const pace = setInterval(() => { if (!voiced) at((Date.now() - t0) / ms); }, 150);
+    const spoke = soundOn() && !live && await browserVoice(text, f => { voiced = true; at(f); });
+    /* A voice that "finished" at once said nothing: keep the clock's pace. */
+    if (!spoke || Date.now() - t0 < ms / 3) await sleep(Math.max(0, ms - (Date.now() - t0)));
+    clearInterval(pace);
+    stopWobble();
+  }
+  if (speaking !== mine) return;
+  /* The last page stays up a moment (the face still "speaking", so it keeps
+   * the reply's big caption rather than the one-line status), then: */
+  send('say.at=1;;level=0');
+  await sleep(sayPages > 1 ? 1000 : 2500);
+  if (speaking !== mine) return;
+  send('caption=;;face=idle' + (sayPages > 1 ? ';;page=latest_reply' : ''));
+}
+function scripted() { const i = nextLine; nextLine = (nextLine + 1) % Math.max(1, LINES.length - 1); return [LINES[i] || 'Very good, sir.', i]; }
+
+async function micStart() {
+  if (!live || !window.isSecureContext || !navigator.mediaDevices) return false;
+  try { micStream = micStream || await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { log('@mic ' + e.name); return false; }
+  chunks = []; rec = new MediaRecorder(micStream);
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.start();
+  ensureAudio();
+  const tap = actx.createAnalyser(); tap.fftSize = 512;
+  actx.createMediaStreamSource(micStream).connect(tap);
+  micMeter = meter(tap);
+  return true;
+}
+function micStop() {
+  return new Promise(resolve => {
+    clearInterval(micMeter); micMeter = null; send('level=0');
+    if (!rec) { resolve(null); return; }
+    const r = rec; rec = null;
+    r.onstop = () => resolve(new Blob(chunks, { type: r.mimeType }));
+    r.stop();
+  });
+}
+async function fail(why) {
+  log('@fail ' + why);
+  send("face=error;;caption=CAN'T REACH GARY"); await sleep(3000); send('face=idle;;caption=');
+}
+/* One question to Gary, and his answer out loud. */
+async function askGary(text) {
+  text = oneLine(text);
+  document.getElementById('heard').textContent = 'You: ' + text;
+  log('@heard ' + text);
+  send('gary=home;;caption=;;face=thinking');
+  try {
+    const r = await fetch('api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, thread }) });
+    const j = await r.json();
+    if (!r.ok || !j.ok || !j.reply) throw new Error('ask ' + r.status);
+    thread = j.thread || thread;
+    log('@reply ' + oneLine(j.reply));
+    let url = -1;
+    if (soundOn()) {
+      try {
+        const a = await fetch('api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: j.reply }) });
+        if (a.ok) url = URL.createObjectURL(await a.blob()); else log('@voice ' + a.status);
+      } catch (e) { log('@voice ' + e.message); }
+    }
+    await speak(j.reply, url);
+  } catch (e) { await fail(e.message); }
+}
+function talkDown() {
+  talkAt = Date.now(); speaking = null; if (player) player.pause();
+  send('btn=talk:1;;gary=home;;page=face;;caption=;;face=listening');
+  micPromise = micStart();
+  micPromise.then(on => { if (!on && Date.now() - talkAt < 60000 && !wobble) startWobble(); });
+}
+async function talkUp() {
+  send('btn=talk:0');
+  const held = Date.now() - talkAt;
+  const usedMic = await micPromise;
+  stopWobble();
+  const clip = usedMic ? await micStop() : null;
+  if (held < 1000) {   /* too short to be a question: nothing is sent */
+    send('face=idle;;caption=Hold to talk;;btn=talk:point'); await sleep(1500); send('caption='); return;
+  }
+  if (!live) { send('face=thinking'); await sleep(1600); await speak(...scripted()); return; }
+  if (!clip) { send('face=idle;;caption=No microphone here. Type it on the page.'); await sleep(2500); send('caption='); return; }
+  send('face=thinking');
+  try {
+    const form = new FormData(); form.append('audio', clip, 'talk.webm');
+    const r = await fetch('api/transcribe', { method: 'POST', body: form });
+    const j = await r.json();
+    if (!r.ok) throw new Error('transcribe ' + r.status);
+    if (!oneLine(j.text || '')) { send('face=idle;;caption=I heard nothing, sir.'); await sleep(2000); send('caption='); return; }
+    await askGary(j.text);
+  } catch (e) { await fail(e.message); }
+}
+function hold(el) {
+  let down = false;
+  const d = e => { e.preventDefault(); if (!down) { down = true; talkDown(); } };
+  const u = () => { if (down) { down = false; talkUp(); } };
+  el.addEventListener('pointerdown', d); el.addEventListener('pointerup', u); el.addEventListener('pointerleave', u); el.addEventListener('pointercancel', u);
+}
+hold(document.getElementById('ptt')); hold(document.getElementById('keyTop'));
+document.getElementById('keyBot').onclick = () => { send('btn=aux:1;;gary=aux'); setTimeout(() => send('btn=aux:0'), 140); };   /* home: back to Gary's face, or sleep there */
+document.getElementById('say').onclick = () => { const t = val('reply'); if (t) speak(t, -1); };
+document.getElementById('demo').onclick = async () => { const was = live; live = false; talkDown(); await sleep(2200); await talkUp(); live = was; };
+const askBox = document.getElementById('askbox');
+const askNow = () => { const t = oneLine(askBox.value); if (t) { askBox.value = ''; askGary(t); } };
+document.getElementById('asksend').onclick = askNow;
+askBox.addEventListener('keydown', e => { if (e.key === 'Enter') askNow(); });
+/* ---- the pick-up briefing ---------------------------------------------------
+ * Picking him up (or waking him) shows what matters now: the weather, the next
+ * thing on the calendar, the most pressing commitment, and he dresses for it.
+ * Live, it comes from the bridge (api/briefing); otherwise a sample. */
+const SAMPLE_BRIEF = { title: 'Good morning, sir.', outfit: 'umbrella', lines: [
+  { kind: 'weather', text: '41° and rain. High 47°, low 36°. Rain likely (80%).' },
+  { kind: 'next', text: 'In 40 minutes: call with Mitra about Go-Between pricing.' },
+  { kind: 'todo', text: 'Send the Visit PA proposal, due today.' } ] };
+async function pickUp() {
+  let b = SAMPLE_BRIEF;
+  if (live) { try { const r = await fetch('api/briefing'); if (r.ok) b = await r.json(); } catch (e) { log('@brief ' + e.message); } }
+  const lines = ['asleep=false', 'page=face', 'brief.clear=1', 'brief.title=' + oneLine(b.title || ''), 'brief.outfit=' + (b.outfit || 'none')];
+  for (const l of (b.lines || []).slice(0, 4)) lines.push('brief.line=' + l.kind + ':' + oneLine(l.text));
+  lines.push('gary=brief');
+  send(lines.join(';;'));
+}
+document.getElementById('pickup').onclick = pickUp;
+document.getElementById('wake').onclick = pickUp;
+document.getElementById('history').onclick = () => send('gary=home;;page=latest_reply');
+document.getElementById('carespeed').onchange = e => send('care.speed=' + e.target.value);
+/* The care game is off unless switched on here; the choice is remembered. */
+const careBox = document.getElementById('careon');
+function setCare(on) {
+  careBox.checked = on;
+  document.querySelectorAll('.careonly').forEach(el => { el.style.display = on ? '' : 'none'; });
+  try { localStorage.setItem('garyCare', on ? '1' : '0'); } catch (e) {}
+  send('care.enabled=' + on);
+}
+careBox.onchange = () => setCare(careBox.checked);
+let careSaved = false; try { careSaved = localStorage.getItem('garyCare') === '1'; } catch (e) {}
+setCare(careSaved);
+</script>
+<script>
+/* Fresh copy on every load, so a rebuilt simulator is never a stale cached one. */
+Module.locateFile = f => f + '?v=' + stamp;
+const tag = document.createElement('script'); tag.src = 'garysim.js?v=' + stamp; document.body.appendChild(tag);
+</script>
+</body>
+</html>

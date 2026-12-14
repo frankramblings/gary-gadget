@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gary Gadget — a pocket AI companion</title>
+<meta name="description" content="A round-AMOLED pocket companion that talks to Gary. Try the live simulator in your browser.">
+<meta property="og:title" content="Gary Gadget"><meta property="og:description" content="A pocket AI companion on a 1.75-inch round AMOLED. Try the simulator."><meta property="og:image" content="img/idle.png">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0a0a0c;color:#e8e8ee;font:17px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:920px;margin:0 auto;padding:56px 22px 80px}
+h1{font-size:clamp(34px,7vw,56px);margin:.2em 0 .1em;letter-spacing:-.02em}
+.sub{color:#a9a9b8;font-size:1.15em;max-width:36em}
+.hero{display:flex;gap:40px;align-items:center;flex-wrap:wrap;margin:30px 0}
+.hero img{width:min(340px,80vw);filter:drop-shadow(0 20px 50px #7a5cff55)}
+.btn{display:inline-block;background:#7a5cff;color:#fff;text-decoration:none;padding:14px 24px;border-radius:12px;font-weight:600;margin:8px 10px 8px 0}
+.btn.alt{background:#1c1c26;border:1px solid #33334a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:26px 0}
+.grid figure{margin:0;text-align:center}.grid img{width:100%}.grid figcaption{color:#9a9aaa;font-size:.85em}
+h2{margin-top:2em}li{margin:.35em 0}.note{background:#15151d;border:1px solid #2a2a3c;border-radius:12px;padding:14px 18px;color:#b9b9c8}
+footer{margin-top:50px;color:#777;font-size:.85em}a{color:#a99bff}
+</style></head><body><main>
+<div class="hero"><img src="img/idle.png" alt="Gary Gadget face on a round watch screen">
+<div><h1>Gary Gadget</h1><p class="sub">A pocket companion with a round AMOLED face. Hold to talk, glance for the time, and Gary answers out loud.</p>
+<a class="btn" href="sim/">Try the simulator →</a><a class="btn alt" href="#states">See the states</a></div></div>
+<h2 id="states">States</h2>
+<div class="grid">
+<figure><img src="img/idle.png" alt="Idle"><figcaption>Idle + clock</figcaption></figure>
+<figure><img src="img/listening.png" alt="Listening"><figcaption>Listening</figcaption></figure>
+<figure><img src="img/thinking.png" alt="Thinking"><figcaption>Thinking</figcaption></figure>
+<figure><img src="img/speaking.png" alt="Speaking"><figcaption>Speaking</figcaption></figure>
+<figure><img src="img/settings.png" alt="Settings"><figcaption>Settings</figcaption></figure></div>
+<h2>What it is</h2><ul>
+<li>Waveshare ESP32-S3 1.75" round AMOLED (466×466), mic, speaker, aluminium case, lanyard</li>
+<li>Hold-to-talk, spoken replies, caption pages, always-on dim clock, quiet when face-down</li>
+<li>Reaches its assistant over a private tailnet; signed Wi-Fi firmware updates with rollback</li>
+<li>Built on Meta's open <a href="https://github.com/facebookincubator/muse-gadget-sdk">muse-gadget-sdk</a> board and UI code, with a new voice backend</li></ul>
+<h2>About the simulator</h2>
+<p class="note">The simulator runs the real firmware UI (LVGL) compiled to WebAssembly, right in your browser. Replies are scripted demo lines with pre-recorded voice; no AI is connected. The hardware is on its way, so the firmware hasn't run on a physical board yet.</p>
+<footer>Gary Gadget · work in progress</footer></main></body></html>
